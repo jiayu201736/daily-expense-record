@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>每日消费记录</title>
+  <style>
+    :root { --bg:#f5f4ef; --surface:#fff; --ink:#1e2a27; --muted:#6b7571; --line:#e6e4dc; --primary:#25655a; --soft:#e3eeea; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; }
+    .wrap { max-width:960px; margin:auto; padding:20px 16px 48px; }
+    h1 { margin:4px 0 6px; font-size:26px; }
+    .sub { color:var(--muted); }
+    .overview { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:20px 0; }
+    .card { background:var(--surface); border-radius:16px; padding:18px; margin-bottom:18px; box-shadow:0 1px 3px rgba(30,42,39,.08),0 6px 18px rgba(30,42,39,.06); }
+    .label { color:var(--muted); font-size:13px; }
+    .value { margin-top:6px; font-size:24px; font-weight:700; }
+    form { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .field { display:flex; flex-direction:column; gap:6px; }
+    .full { grid-column:1/-1; }
+    input,select,textarea { width:100%; font:16px inherit; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fcfcfa; }
+    textarea { resize:vertical; }
+    .cats { display:flex; flex-wrap:wrap; gap:8px; }
+    .cat { display:flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:999px; padding:7px 12px; cursor:pointer; }
+    .cat.on { border-color:var(--primary); background:var(--soft); }
+    .dot { width:9px; height:9px; border-radius:50%; }
+    button { border:none; border-radius:12px; background:var(--primary); color:#fff; font-size:16px; font-weight:600; cursor:pointer; min-height:48px; }
+    .fullbtn { grid-column:1/-1; }
+    .err { min-height:18px; color:#c94b4b; font-size:13px; }
+    .toolbar { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+    .toolbar select { width:auto; }
+    ul { list-style:none; margin:12px 0 0; padding:0; }
+    .record { display:grid; grid-template-columns:1fr auto auto; gap:12px; align-items:center; border-top:1px solid var(--line); padding:13px 2px; }
+    .meta { color:var(--muted); font-size:13px; }
+    .amount { font-weight:700; }
+    .del { min-height:36px; padding:7px 10px; background:#fbecec; color:#c94b4b; }
+    .empty { text-align:center; color:var(--muted); padding:30px 10px; }
+    .savings { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:end; }
+    .progress { height:10px; border-radius:999px; background:var(--soft); overflow:hidden; margin:12px 0 6px; }
+    .bar { height:100%; width:0; border-radius:999px; background:var(--primary); transition:.3s; }
+    .savebtn { min-height:44px; padding:0 22px; }
+    .toast { position:fixed; left:50%; bottom:32px; transform:translate(-50%,20px); background:var(--ink); color:#fff; border-radius:10px; padding:10px 16px; opacity:0; transition:.25s; pointer-events:none; }
+    .toast.show { opacity:1; transform:translate(-50%,0); }
+    @media(max-width:520px) { .overview{gap:8px}.card{padding:14px}.value{font-size:19px}form{grid-template-columns:1fr}.record{grid-template-columns:1fr auto auto}.full,.fullbtn{grid-column:1} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div style="color:var(--primary);font-size:13px;font-weight:600">AI 赋能校园生活 · 个人项目</div>
+      <h1>每日消费记录</h1>
+      <p class="sub">随手记录校园日常开支，数据保存在本机浏览器中，无需登录。</p>
+    </header>
+
+    <div class="overview">
+      <div class="card"><div class="label">今日支出</div><div class="value" id="todayTotal">0.00 元</div></div>
+      <div class="card"><div class="label">本月支出</div><div class="value" id="monthTotal">0.00 元</div></div>
+      <div class="card"><div class="label">累计笔数</div><div class="value" id="recordCount">0 笔</div></div>
+    </div>
+
+    <section class="card">
+      <h2>存钱计划</h2>
+      <div>本月已存 <b id="saveMonth">0.00</b> 元 / 目标 400.00 元</div>
+      <div class="progress"><div class="bar" id="saveBar"></div></div>
+      <div class="meta" id="saveStatus"></div>
+      <form class="savings" id="saveForm" novalidate>
+        <div class="field"><label for="saveAmount">存入金额（元）</label><input id="saveAmount" type="number" min="0.01" step="0.01" placeholder="如 100.00"></div>
+        <button class="savebtn" type="submit">存入</button>
+      </form>
+      <div class="err" id="saveErr"></div>
+      <ul id="saveList"></ul>
+    </section>
+
+    <section class="card">
+      <h2>记一笔</h2>
+      <form id="entryForm" novalidate>
+        <div class="field"><label for="date">日期</label><input id="date" type="date" required></div>
+        <div class="field"><label for="amount">金额（元）</label><input id="amount" type="number" min="0.01" step="0.01" placeholder="如 12.50" required></div>
+        <div class="field full"><label>消费分类</label><div class="cats" id="cats"></div></div>
+        <div class="field full"><label for="note">备注（可选）</label><textarea id="note" rows="2" placeholder="如：食堂午餐、地铁往返"></textarea></div>
+        <div class="err full" id="formErr"></div>
+        <button class="fullbtn" type="submit">保存这笔消费</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="toolbar"><h2>消费明细</h2><select id="filter" aria-label="按分类筛选"><option value="all">全部分类</option></select></div>
+      <ul id="list"></ul>
+      <div class="empty" id="empty">还没有记录，在上方填一笔试试。</div>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    const EXPENSE_KEY='expense_records_v2', SAVING_KEY='savings_records_v1', GOAL=400;
+    const categories=[
+      ['food','餐饮','#e08a3c'],['traffic','交通','#4e8fa8'],['shop','购物','#8a7bb8'],
+      ['study','学习','#5fa66e'],['fun','娱乐','#c9707a'],['other','其他','#8a8f8a']
+    ];
+    const catMap=Object.fromEntries(categories.map(([k,n,c])=>[k,{name:n,color:c}]));
+    let expenses=load(EXPENSE_KEY), savings=load(SAVING_KEY), selected='food', filter='all';
+
+    function today(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+    function load(key){ try{return JSON.parse(localStorage.getItem(key)||'[]')}catch{return []} }
+    function store(key,value){ localStorage.setItem(key,JSON.stringify(value)); }
+    function fmt(n){return (Math.round(n*100)/100).toFixed(2)}
+    function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]))}
+    function toast(msg){const t=document.querySelector('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t.timer);t.timer=setTimeout(()=>t.classList.remove('show'),1800)}
+
+    function renderCats(){
+      const box=document.querySelector('#cats'); box.innerHTML='';
+      categories.forEach(([k,n,c])=>{const lab=document.createElement('label');lab.className='cat'+(selected===k?' on':'');lab.innerHTML=`<input type="radio" name="cat" style="display:none"><span class="dot" style="background:${c}"></span>${n}`;lab.onclick=()=>{selected=k;renderCats()};box.appendChild(lab)});
+      const sel=document.querySelector('#filter'); sel.innerHTML='<option value="all">全部分类</option>'+categories.map(([k,n])=>`<option value="${k}">${n}</option>`).join(''); sel.value=filter;
+    }
+
+    function renderOverview(){
+      const now=today(), month=now.slice(0,7); let day=0,monthSum=0;
+      expenses.forEach(r=>{if(r.date===now)day+=r.amount;if(r.date.slice(0,7)===month)monthSum+=r.amount});
+      document.querySelector('#todayTotal').textContent=fmt(day)+' 元';
+      document.querySelector('#monthTotal').textContent=fmt(monthSum)+' 元';
+      document.querySelector('#recordCount').textContent=expenses.length+' 笔';
+    }
+
+    function renderSavings(){
+      const month=today().slice(0,7);let monthSum=0,total=0;
+      savings.forEach(s=>{total+=s.amount;if(s.date.slice(0,7)===month)monthSum+=s.amount});
+      document.querySelector('#saveMonth').textContent=fmt(monthSum);
+      document.querySelector('#saveBar').style.width=Math.min(100,monthSum/GOAL*100)+'%';
+      document.querySelector('#saveStatus').textContent=monthSum>=GOAL?'本月 400 元目标已达成，继续保持。':'还差 '+fmt(GOAL-monthSum)+' 元达成本月目标。';
+      document.querySelector('#saveList').innerHTML=savings.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt).map(s=>`<li class="record"><div><b>存入</b><div class="meta">${esc(s.date)}</div></div><div class="amount">+${fmt(s.amount)} 元</div><button class="del" data-saving="${s.id}">删除</button></li>`).join('');
+    }
+
+    function renderExpenses(){
+      const list=expenses.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt).filter(r=>filter==='all'||r.category===filter);
+      document.querySelector('#empty').style.display=list.length?'none':'block';
+      document.querySelector('#list').innerHTML=list.map(r=>{const c=catMap[r.category]||catMap.other;return `<li class="record"><div><b>${esc(r.note||c.name)}</b><div class="meta">${c.name} · ${esc(r.date)}</div></div><div class="amount">-${fmt(r.amount)} 元</div><button class="del" data-expense="${r.id}">删除</button></li>`}).join('');
+    }
+
+    function render(){renderOverview();renderSavings();renderExpenses();}
+
+    document.querySelector('#date').value=today();
+    document.querySelector('#entryForm').addEventListener('submit',e=>{e.preventDefault();const date=document.querySelector('#date').value,amount=parseFloat(document.querySelector('#amount').value),note=document.querySelector('#note').value.trim(),err=document.querySelector('#formErr');if(!date)return err.textContent='请选择日期。';if(!Number.isFinite(amount)||amount<=0)return err.textContent='请输入大于 0 的金额。';if(amount>100000)return err.textContent='金额超出合理范围，请核对。';err.textContent='';expenses.push({id:Date.now(),date,amount:Math.round(amount*100)/100,category:selected,note,createdAt:Date.now()});store(EXPENSE_KEY,expenses);document.querySelector('#amount').value='';document.querySelector('#note').value='';document.querySelector('#date').value=today();render();toast('已保存这笔消费')});
+
+    document.querySelector('#saveForm').addEventListener('submit',e=>{e.preventDefault();const amount=parseFloat(document.querySelector('#saveAmount').value),err=document.querySelector('#saveErr');if(!Number.isFinite(amount)||amount<=0)return err.textContent='请输入大于 0 的存入金额。';if(amount>100000)return err.textContent='金额超出合理范围，请核对。';err.textContent='';savings.push({id:Date.now(),date:today(),amount:Math.round(amount*100)/100,createdAt:Date.now()});store(SAVING_KEY,savings);document.querySelector('#saveAmount').value='';render();toast('已存入 '+fmt(amount)+' 元')});
+
+    document.addEventListener('click',e=>{if(e.target.dataset.expense){expenses=expenses.filter(r=>r.id!==Number(e.target.dataset.expense));store(EXPENSE_KEY,expenses);render();toast('已删除该笔记录')}if(e.target.dataset.saving){savings=savings.filter(s=>s.id!==Number(e.target.dataset.saving));store(SAVING_KEY,savings);render();toast('已删除该笔存款')}});
+    document.querySelector('#filter').addEventListener('change',e=>{filter=e.target.value;renderExpenses()});
+    renderCats();render();
+  </script>
+</body>
+</html>
